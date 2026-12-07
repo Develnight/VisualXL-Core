@@ -1,0 +1,9 @@
+# Sauvegardes manuelles : l'historique git les remplace (restent sur disque)
+*.avant-*
+# Python
+__pycache__/
+*.pyc
+# Système
+Thumbs.db
+desktop.ini
+.DS_Store

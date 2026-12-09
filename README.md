@@ -65,4 +65,4 @@ Copy `modVisualXL_Core` into `The Witcher 3/mods/`. Requires TW3SE.
 
 ## License
 
-Not chosen yet.
+MIT, see [LICENSE](LICENSE).

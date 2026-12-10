@@ -10,3 +10,6 @@ desktop.ini
 
 # Archives de release construites par pack/build.py
 dist/
+
+# Archives de build (packager mcp-platform)
+/*_v*.zip

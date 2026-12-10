@@ -11,6 +11,10 @@ version = "1.0.0"
 [archive]
 name    = "VisualXL_Core"
 
+# Prérequis : frameworks à installer séparément (jamais embarqués dans l'archive)
+[dependencies]
+frameworks = ["tw3se"]
+
 # Whitelist : SEULS ces chemins entrent dans l'archive.
 [[paths]]
 from = "tw3se"

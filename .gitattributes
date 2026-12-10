@@ -1,0 +1,5 @@
+# Fichiers dev : exclus de l'archive de release (git archive)
+/README.md export-ignore
+/LICENSE export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

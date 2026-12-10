@@ -1,0 +1,18 @@
+# mod.toml — manifest d'installation du mod, lu par la plateforme.
+# Convention : packaging-release-tw3 v2.
+schema = 1
+
+[mod]
+id      = "modVisualXL_Core"
+title   = "VisualXL Core"
+game    = "tw3"
+version = "1.0.0"
+
+[archive]
+name    = "VisualXL_Core"
+
+# Whitelist : SEULS ces chemins entrent dans l'archive.
+[[paths]]
+from = "tw3se"
+to   = "Mods/modVisualXL_Core/tw3se"
+

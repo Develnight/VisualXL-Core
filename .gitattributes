@@ -1,5 +1,3 @@
-# Fichiers dev : exclus de l'archive de release (git archive)
-/README.md export-ignore
-/LICENSE export-ignore
-/.gitignore export-ignore
-/.gitattributes export-ignore
+# Packaging défini par mod.toml (convention packaging-release-tw3 v2).
+# git archive n est plus la methode de publication : la plateforme construit
+# l archive <archive.name>_v<version>.zip a partir des [[paths]] du manifest.

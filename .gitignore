@@ -7,3 +7,6 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Archives de release construites par pack/build.py
+dist/

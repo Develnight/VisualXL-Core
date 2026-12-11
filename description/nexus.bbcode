@@ -1,0 +1,84 @@
+[center][size=5][b]VISUALXL CORE[/b][/size]
+[size=3][i]Lets mods change how characters look, without replacing game files.[/i][/size]
+[size=2]Version 1.0.0 · The Witcher 3 next-gen (5.02) · Requires TW3SE + ItemXL · Framework[/size][/center]
+
+[line]
+
+[size=4][b][color=#6fa8dc]OVERVIEW[/color][/b][/size]
+VisualXL Core is a framework that lets mods change how characters look without replacing game files. Content packs register what they provide, such as a slot like the eyes and its variants, and when to show it, such as states like toxicity, through profiles. Core resolves what is shown at every moment, while the game runs.
+
+The model is state → profile → slots → variants. Several packs can complete the same profile.
+
+VisualXL Core is only needed when a mod requires it. On its own, it changes nothing in the game.
+
+[size=4][b][color=#6fa8dc]REQUIREMENTS[/color][/b][/size]
+[list]
+[*]The Witcher 3: Wild Hunt next-gen, tested on version 5.02
+[*][url=https://www.nexusmods.com/witcher3/mods/13837]TW3SE[/url], tested on version 1.4.5
+[*][url=https://www.nexusmods.com/witcher3/mods/15642]ItemXL[/url], tested on version 1.0.2
+[/list]
+
+[size=4][b][color=#6fa8dc]INSTALLATION[/color][/b][/size]
+[b]Mod Manager:[/b] Install the archive like any other mod.
+[b]Manually:[/b] Copy [b]modVisualXL_Core[/b] into [b]The Witcher 3\Mods[/b].
+To update, replace the folder. Settings are kept (stored in profile.json, outside the save).
+To uninstall, delete [b]Mods\modVisualXL_Core[/b]. Nothing is left in your save. Mods that require it stop working.
+
+[size=4][b][color=#6fa8dc]IN THE GAME[/color][/b][/size]
+No tab of its own. With VisualXL Menu installed: [b]F2 > VisualXL[/b] shows the slots, the Profiles and the Providers.
+
+Status, from [b]F2 > Console[/b]:
+[code]
+return w3.use("modVisualXL_Core").status()
+[/code]
+
+Self-test:
+[code]
+return w3.use("modVisualXL_Core").selftest()
+[/code]
+
+[center][img]CAPTURE TO TAKE: VisualXL Menu, Providers tab, game in English[/img][/center]
+
+[size=4][b][color=#6fa8dc]COMPATIBILITY[/color][/b][/size]
+[list]
+[*]VisualXL Core never changes the game files and writes nothing to your save.
+[*]Mods that do not use VisualXL Core are not changed.
+[*]An object owned by another mod is never overwritten.
+[/list]
+
+[size=4][b][color=#6fa8dc]FOR MOD AUTHORS[/color][/b][/size]
+A pack declares a provider, slots, variants, states and profiles. Two slot kinds: part_mesh (replaces a part, e.g. the eyes) and overlay_mesh (adds a part). Per state, three modes: Auto (highest weight), Manual, Random. Thresholds have hysteresis (no flicker).
+
+[code]
+local ok, vxl = pcall(w3.use, "modVisualXL_Core")
+if ok and type(vxl) == "table" then
+    vxl.register_provider("my_pack", {name = "My Pack", version = "1.0.0", author = "me", mod = "modMyPack"})
+    vxl.register_variant("eyes", "my_eyes", {provider = "my_pack", mesh = "...", label = "My eyes"})
+end
+[/code]
+
+Documentation, examples and the source code are on [url=https://github.com/develnight/visualxl-core]GitHub[/url].
+
+[size=4][b][color=#6fa8dc]BUG REPORTS[/color][/b][/size]
+[list]
+[*]Post in the Bugs tab what happened.
+[*]Attach [b]tw3se.log[/b] and the output of the status command above.
+[/list]
+
+[size=4][b][color=#6fa8dc]SOURCE & LICENSE[/color][/b][/size]
+Open source under the [b]MIT License[/b], [url=https://github.com/develnight/visualxl-core]https://github.com/develnight/visualxl-core[/url]
+
+[size=4][b][color=#6fa8dc]CREDITS[/color][/b][/size]
+[list]
+[*][b]MaximdeWinter[/b] and [b]Tenour[/b]: TW3SE.
+[*][b]ShiftingPixel[/b]: ItemXL, whose idea (declare rather than replace) VisualXL borrows.
+[*][b]Develnight[/b]: idea, design, testing in the game and direction. Code written together with Claude.
+[/list]
+
+[size=4][b][color=#6fa8dc]MORE FROM DEVELNIGHT[/color][/b][/size]
+[b]Frameworks:[/b] [url=https://www.nexusmods.com/witcher3/mods/15914]VisualXL Menu[/url]
+[b]Mods:[/b] [url=https://www.nexusmods.com/witcher3/mods/16120]Dynamic Medallion HUD[/url] · [url=https://www.nexusmods.com/witcher3/mods/16145]Soul Reaver[/url] · [url=https://www.nexusmods.com/witcher3/mods/15919]VisualXL Eyes Pack[/url]
+
+[line]
+[center][size=2][i]Unofficial, non-commercial fan modification. Free: no paid access, no Donation Points.
+Made by Develnight, with AI-assisted code — see AI disclosure above.[/i][/size][/center]

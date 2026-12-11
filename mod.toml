@@ -16,6 +16,7 @@ name    = "VisualXL_Core"
 frameworks = ["tw3se"]
 
 # Whitelist : SEULS ces chemins entrent dans l'archive.
+# Exclu : description/ (page Nexus en BBCode, jamais dans l'archive).
 [[paths]]
 from = "tw3se"
 to   = "Mods/modVisualXL_Core/tw3se"

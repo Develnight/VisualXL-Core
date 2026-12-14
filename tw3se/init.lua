@@ -1,9 +1,15 @@
--- VisualXL Core - M3.4 (0.4.2-m3.4). AUCUN asset, AUCUN mesh, AUCUNE logique propre aux yeux ni a la toxicite.
+-- VisualXL Core - 1.2.0 (identite du personnage ; garde-robe de tenues virtuelle : slot "appearance", tenues). AUCUN asset, AUCUN mesh, AUCUNE logique propre aux yeux ni a la toxicite.
 -- Seulement : Provider, Slot, Variant, State, Profile, Resolver, Store, Watchdog. Tout le contenu vient des packs.
 --
 -- API (packs : local vxl = w3.use("modVisualXL_Core") ; console TW3SE : return vxl.status()) :
 --   vxl.register_provider(id, {name, version, author, mod})            -> id
---   vxl.register_slot(nom, {provider, kind = "part_mesh", target = "player", match = {...}, canonical = "..."})
+--   vxl.register_slot(nom, {provider, kind = "part_mesh", target = "player", actor = "geralt", match = {...},
+--                           canonical = "..."})                   actor : "geralt" (defaut), "ciri", "any"...
+--   vxl.register_actor(classe, identite)                             ex. ("W3ReplacerCiri", "ciri") deja connue
+--   vxl.actor()                                                       -> identite, classe du joueur actuel
+--   slot kind = "appearance" : variante {provider, appearance = "nom", label} ; slot `yield` = function -> raison
+--   vxl.register_outfit(nom, {provider, label, actor, parts = {slot = variante, ...}})
+--   vxl.wear(nom | "none") / vxl.outfits([actor]) / vxl.outfit([actor])     tenue = pieces equipees ensemble
 --   vxl.register_variant(slot, nom, {provider, mesh, label})
 --   vxl.register_state(nom, {provider, label, priority, when = {value, enter, exit}})
 --   vxl.register_profile(etat, nom, {provider, label, weight, <slot> = variante, ...})   (composable entre packs)
@@ -23,10 +29,13 @@ local WD = require("vx_watchdog")
 local F = require("vx_feed")
 local R = require("vx_resolver")
 local PR = require("vx_profiles")
+local Actor = require("vx_actor")
+local O = require("vx_outfits")
 
-local VERSION = "0.4.2-m3.4"
+local VERSION = "1.2.0"
 
 W.LoadProfile()
+O.W = W
 PR.FromProfile(W.extra)
 W.ExtraProfile = PR.ToProfile
 
@@ -55,6 +64,19 @@ local vxl = { version = VERSION }
 
 function vxl.register_provider(id, info) return P.Register(id, info) end
 function vxl.register_slot(name, def) return W.RegisterSlot(name, def) end
+function vxl.register_actor(class, id) return Actor.register(class, id) end
+function vxl.actor()
+  local id, cls = Actor.current()
+  return id, cls
+end
+function vxl.register_outfit(name, def) return O.Register(name, def) end
+function vxl.wear(name)
+  local ok, msg = O.Wear(name)
+  print("[VisualXL] " .. tostring(msg))
+  return ok, msg
+end
+function vxl.outfits(actor) return O.List(actor) end
+function vxl.outfit(actor) return O.Worn(actor or (Actor.current())) end
 function vxl.register_variant(slot, name, def) return W.RegisterVariant(slot, name, def) end
 function vxl.register_state(name, def) return R.Register(name, def) end
 function vxl.register_profile(state, name, def) return PR.Register(state, name, def) end
@@ -125,9 +147,12 @@ function vxl.set_profile_mode(state, mode)
   return after_profile(state, "mode " .. mode)
 end
 
-function vxl.slots()
+-- Slots du menu general ; vxl.slots("all") : tous, y compris ceux declares menu = false.
+function vxl.slots(which)
   local out = {}
-  for name in pairs(W.slots) do out[#out + 1] = name end
+  for name, s in pairs(W.slots) do
+    if which == "all" or s.def.menu ~= false then out[#out + 1] = name end
+  end
   table.sort(out)
   return out
 end
@@ -139,22 +164,33 @@ function vxl.providers()
 end
 
 function vxl.status()
+  local aid, acls = Actor.current()
   local lines = {
-    "VisualXL Core " .. VERSION .. " | profil " .. tostring(Store.path()),
+    "VisualXL Core " .. VERSION .. " | profil " .. tostring(Store.path()) .. " | personnage " .. tostring(aid or "-") ..
+      " (" .. tostring(acls or "-") .. ")",
     "fournisseurs : " .. P.describe(),
     "valeurs : " .. F.describe() .. " | etats : " .. R.describe(),
   }
   for _, name in ipairs(vxl.slots()) do
     local s = W.slots[name]
-    local _, cur = s.impl.find(s.ours)
+    local part, cur, why_not = s.impl.find(s.ours)
     local shown, why = W.Want(name)
     local names = {}
     for _, v in ipairs(W.List(name)) do names[#names + 1] = v.name .. "@" .. v.provider end
-    lines[#lines + 1] = string.format("%s [%s] : montre=%s (%s) choix=%s actuel=%s origine=%s%s | %s", name,
-      s.provider, tostring(shown or "origine"), tostring(why), tostring(W.equipped[name] or "-"), tostring(cur or "?"),
+    lines[#lines + 1] = string.format("%s [%s, %s] : montre=%s (%s) choix=%s actuel=%s composant=%s origine=%s%s | %s",
+      name, s.provider, tostring(s.impl.actor), tostring(shown or "origine"), tostring(why),
+      tostring(W.equipped[name] or "-"), tostring(cur or why_not or "?"), tostring(part and part.name or "-"),
       tostring(s.orig or s.impl.canonical or "?"), s.paused and " PAUSE" or "", table.concat(names, ", "))
   end
   if #lines == 3 then lines[#lines + 1] = "aucun slot : installer un pack (ex. modVisualXL_EyesPack)" end
+  for _, o in ipairs(O.List()) do
+    local parts = {}
+    for slot, v in pairs(o.parts) do parts[#parts + 1] = slot .. "=" .. v end
+    table.sort(parts)
+    lines[#lines + 1] = string.format("tenue %s [%s, %s]%s%s : %s", o.name, o.provider, o.actor, o.worn and " PORTEE" or "",
+      o.available and "" or (" incomplete (" .. table.concat(o.missing, ", ") .. ")"), table.concat(parts, ", "))
+  end
+  lines[#lines + 1] = "scene : " .. (W.in_scene and "oui" or "non")
   for _, st in ipairs(vxl.states()) do
     local pr = vxl.profile(st.name)
     local names = {}
@@ -202,6 +238,79 @@ function vxl.selftest()
   check("mesh d'origine pas compte comme a nous", W.slots[SLOT].ours["x\\orig.w2mesh"] == nil)
   check("equip refuse une variante inconnue", W.Equip(SLOT, "n_existe_pas") == nil)
   check("equip refuse un slot inconnu", W.Equip("slot_absent", "v1") == nil)
+  W.RemoveSlot(SLOT)
+  -- Identite du personnage (1.1) : un slot d'un autre personnage ne pose rien et ne retient aucune origine
+  check("actor : defaut geralt", W.RegisterSlot(SLOT, { provider = "__vxl_test_a", match = { "\\__vxl_jamais__" },
+        canonical = "x\\orig.w2mesh" }) == true and W.slots[SLOT].impl.actor == "geralt")
+  check("actor : meme slot pour un autre personnage refuse", W.RegisterSlot(SLOT, { provider = "__vxl_test_b",
+        actor = "ciri", match = { "\\__vxl_jamais__" }, canonical = "x\\orig.w2mesh" }) == nil)
+  check("actor : identite invalide refusee", W.RegisterSlot("__vxl_selftest_b", { provider = "__vxl_test_a",
+        actor = "a b", match = { "x" } }) == nil)
+  check("actor : classe deja associee refusee", Actor.register("W3PlayerWitcher", "ciri") == nil)
+  check("actor : any vise tout personnage", Actor.matches("any", "ciri") and not Actor.matches("geralt", "ciri"))
+  W.RegisterVariant(SLOT, "v1", { provider = "__vxl_test_a", mesh = "x\\v1.w2mesh" })
+  local real_current, real_eq = Actor.current, W.equipped[SLOT]
+  Actor.current = function() return "ciri", "W3ReplacerCiri", {} end
+  W.equipped[SLOT] = "v1"
+  check("actor : Sync sur un autre personnage = rien", W.Sync(SLOT, "autotest") == "autre personnage")
+  W.equipped[SLOT] = nil
+  check("actor : release sur un autre personnage = rien", W.Sync(SLOT, "autotest") == "autre personnage")
+  check("actor : aucune origine retenue", W.slots[SLOT].orig == nil)
+  Actor.current, W.equipped[SLOT] = real_current, real_eq
+  -- Garde-robe virtuelle (1.2) : yield, scene, slot "appearance", tenues
+  local yield_why = "objet BKS"
+  W.slots[SLOT].def.yield = function() return yield_why end
+  Actor.current = function() return "geralt", "W3PlayerWitcher", {} end
+  W.equipped[SLOT] = "v1"
+  check("yield : le slot cede", W.Sync(SLOT, "autotest") == "cede (objet BKS)")
+  yield_why = nil
+  W.slots[SLOT].def.yield = nil
+  W.equipped[SLOT] = nil
+  Actor.current = real_current
+  local ASLOT = "__vxl_selftest_app"
+  check("appearance : slot declare", W.RegisterSlot(ASLOT, { provider = "__vxl_test_a", kind = "appearance",
+        actor = "ciri", canonical = "ciri_player" }) == true and W.slots[ASLOT].impl.kind == "appearance")
+  check("appearance : variante par nom d'apparence", W.RegisterVariant(ASLOT, "dlc", { provider = "__vxl_test_a",
+        appearance = "ciri_dlc" }) == true and W.slots[ASLOT].ours["ciri_dlc"] == true)
+  check("menu : valeur non booleenne refusee", W.RegisterSlot("__vxl_selftest_m", { provider = "__vxl_test_a",
+        kind = "appearance", menu = "non" }) == nil)
+  W.slots[ASLOT].def.menu = nil
+  check("menu : slot liste par defaut", (function() for _, n in ipairs(vxl.slots()) do if n == ASLOT then return true end end end)())
+  check("menu = false : redeclaration identique le retire du menu general", W.RegisterSlot(ASLOT, { provider = "__vxl_test_b",
+        kind = "appearance", actor = "ciri", canonical = "ciri_player", menu = false }) == true
+        and (function() for _, n in ipairs(vxl.slots()) do if n == ASLOT then return false end end return true end)()
+        and (function() for _, n in ipairs(vxl.slots("all")) do if n == ASLOT then return true end end end)())
+  check("appearance : yield non fonction refuse", W.RegisterSlot("__vxl_selftest_y", { provider = "__vxl_test_a",
+        kind = "appearance", yield = "oui" }) == nil)
+  W.in_scene = true
+  W.equipped[ASLOT] = "dlc"
+  check("appearance : rien pendant une scene", W.Sync(ASLOT, "autotest") == "scene")
+  W.in_scene = false
+  W.equipped[ASLOT] = nil
+  check("tenue : sans pieces refusee", O.Register("__vxl_t0", { provider = "__vxl_test_a", parts = {} }) == nil)
+  check("tenue : 'none' reserve", O.Register("none", { provider = "__vxl_test_a", parts = { x = "y" } }) == nil)
+  check("tenue : declaree", O.Register("__vxl_t1", { provider = "__vxl_test_a", actor = "ciri",
+        parts = { [SLOT] = "v1", [ASLOT] = "dlc" } }) == true)
+  check("tenue : autre fournisseur, meme nom refuse", O.Register("__vxl_t1", { provider = "__vxl_test_b",
+        parts = { [SLOT] = "v1" } }) == nil)
+  check("tenue : piece absente -> incomplete", O.Register("__vxl_t2", { provider = "__vxl_test_a",
+        parts = { slot_absent = "v" } }) == true and O.Wear("__vxl_t2") == nil)
+  local saved_eq = { [SLOT] = W.equipped[SLOT], [ASLOT] = W.equipped[ASLOT] }
+  local real_save = W.Save
+  W.Save = function() return true end     -- l'autotest n'ecrit jamais le profil
+  Actor.current = function() return "ciri", "W3ReplacerCiri", {} end
+  check("tenue : portee = pieces equipees", O.Wear("__vxl_t1") == true and W.equipped[SLOT] == "v1"
+        and W.equipped[ASLOT] == "dlc" and O.Worn("ciri") == "__vxl_t1")
+  check("tenue : none retire les pieces", O.Wear("none") == true and W.equipped[SLOT] == nil
+        and W.equipped[ASLOT] == nil and O.Worn("ciri") == nil)
+  Actor.current, W.Save = real_current, real_save
+  W.equipped[SLOT], W.equipped[ASLOT] = saved_eq[SLOT], saved_eq[ASLOT]
+  for _, n in ipairs({ "__vxl_t1", "__vxl_t2" }) do O.list[n] = nil end
+  for i = #O.order, 1, -1 do if O.order[i]:find("^__vxl_") then table.remove(O.order, i) end end
+  W.RemoveSlot(ASLOT)
+  W.slots[SLOT].warned = { x = true }
+  W.ResetActor()
+  check("ResetActor vide les avertissements", next(W.slots[SLOT].warned) == nil)
   W.RemoveSlot(SLOT)
   -- Resolver (fonctions pures)
   check("hysteresis : entre a 0.50", R.step(false, 0.50, 0.50, 0.45) == true)

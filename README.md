@@ -14,6 +14,8 @@ Published on Nexus Mods: [VisualXL Core](https://www.nexusmods.com/witcher3/mods
 - Priority: active state (through its profile) > player's choice > default (original look).
 - Nothing is written to the save; no game file is replaced.
 - An object owned by another mod is never overwritten.
+- A slot belongs to one character (`actor`, default `"geralt"`; `"any"` for every character). The character being
+  played is read live, so switching to playable Ciri without a load never touches Geralt's slots, and the reverse.
 - A name (a slot variant, a state profile) belongs to a single provider; a state can be shared when it has the
   same condition.
 
@@ -23,7 +25,14 @@ Published on Nexus Mods: [VisualXL Core](https://www.nexusmods.com/witcher3/mods
 local vxl = w3.use("modVisualXL_Core")
 
 vxl.register_provider(id, {name, version, author, mod})
-vxl.register_slot(name, {provider, kind = "part_mesh", target = "player", match = {...}, canonical = "..."})
+vxl.register_slot(name, {provider, kind = "part_mesh", target = "player", actor = "geralt", match = {...}, canonical = "..."})
+vxl.register_actor(class, id)          -- W3PlayerWitcher = "geralt", W3ReplacerCiri = "ciri" are built in
+vxl.actor()                            -- id, class of the character being played
+vxl.register_slot(name, {provider, kind = "appearance", actor = "ciri", canonical = "ciri_player", yield = fn})
+vxl.register_variant(slot, name, {provider, appearance = "ciri_dlc", label})
+vxl.register_outfit(name, {provider, label, actor, parts = {slot = variant, ...}})
+vxl.wear(name | "none") / vxl.outfits([actor]) / vxl.outfit([actor])
+vxl.slots() / vxl.slots("all")         -- slots of the general menu / every slot (menu = false hides one)
 vxl.register_variant(slot, name, {provider, mesh, label})
 vxl.register_state(name, {provider, label, priority, when = {value, enter, exit}})
 vxl.register_profile(state, name, {provider, label, weight, <slot> = variant, ...})
@@ -50,7 +59,10 @@ tw3se/
   vx_feed.lua       game values fed to states
   vx_slot_part.lua  part-mesh slots
   vx_store.lua      settings
-  vx_watchdog.lua   self-checks
+  vx_watchdog.lua   self-checks (character switch, appearance changes)
+  vx_actor.lua      who is being played
+  vx_slot_appearance.lua  appearance slots (virtual outfits)
+  vx_outfits.lua    outfits (several slots worn together)
 ```
 
 ## Installation

@@ -6,15 +6,17 @@
 local Store = require("vx_store")
 local Providers = require("vx_providers")
 local SlotPart = require("vx_slot_part")
+local Actor = require("vx_actor")
+local SlotAppearance = require("vx_slot_appearance")
 
-local W = { slots = {}, equipped = {}, extra = {} }
+local W = { slots = {}, equipped = {}, extra = {}, in_scene = false }
 -- Autres entrees du profil (choix par etat "etat@slot"), fournies par le Resolver au moment d'ecrire.
 W.ExtraProfile = function(out) return out end
 W.clock = function() return 0 end   -- fourni par le Watchdog (secondes depuis le demarrage)
 -- Variante a montrer pour un slot et pourquoi ; remplacee par le Resolver (etat > joueur > defaut).
 W.Want = function(slot) return W.equipped[slot], "joueur" end
 
-local KINDS = { part_mesh = SlotPart }
+local KINDS = { part_mesh = SlotPart, appearance = SlotAppearance }
 local GUARD_MAX, GUARD_WINDOW = 20, 30   -- poses en 30 s au-dela desquelles le slot se met en pause
 
 local function lower(s) return tostring(s or ""):lower() end
@@ -22,21 +24,31 @@ local function log(msg) print("[VisualXL] " .. msg) end
 
 -- ---- declaration ------------------------------------------------------------------------------------------------
 local function same_def(a, b)
-  if a.kind ~= b.kind or lower(a.canonical) ~= lower(b.canonical) or #a.match ~= #b.match then return false end
+  if a.kind ~= b.kind or a.actor ~= b.actor or lower(a.canonical) ~= lower(b.canonical) or #a.match ~= #b.match then
+    return false
+  end
   for i = 1, #a.match do if lower(a.match[i]) ~= lower(b.match[i]) then return false end end
   return true
 end
 
--- def = {provider, kind = "part_mesh", target = "player", match = {...}, canonical = "..."}
+-- def = {provider, kind = "part_mesh", target = "player", actor = "geralt", match = {...}, canonical = "...",
+--        menu = false (facultatif : le fournisseur a son propre onglet, le slot sort du menu general)}
 function W.RegisterSlot(name, def)
   local pid, err = Providers.Check(def, "slot " .. tostring(name))
   if not pid then return nil, err end
   def.kind = def.kind or "part_mesh"
+  def.actor = def.actor or Actor.DEFAULT
+  def.match = def.match or {}
+  if def.yield ~= nil and type(def.yield) ~= "function" then return nil, "slot " .. tostring(name) .. " : yield doit etre une fonction" end
+  if def.menu ~= nil and type(def.menu) ~= "boolean" then return nil, "slot " .. tostring(name) .. " : menu doit etre true ou false" end
   local kind = KINDS[def.kind]
   if not kind then return nil, "type de slot inconnu : " .. tostring(def.kind) end
   local old = W.slots[name]
   if old then
-    if old.provider == pid or same_def(old.def, def) then return true, "deja declare par " .. old.provider end
+    if old.provider == pid or same_def(old.def, def) then
+      if def.menu == false then old.def.menu = false end -- un fournisseur qui a son propre onglet le retire du menu general
+      return true, "deja declare par " .. old.provider
+    end
     log(string.format("slot %s : %s le declare autrement que %s -> refuse", name, pid, old.provider))
     return nil, "slot " .. name .. " deja declare par " .. old.provider .. " avec une autre definition"
   end
@@ -51,13 +63,14 @@ end
 -- Retire un slot (autotest seulement).
 function W.RemoveSlot(name) W.slots[name] = nil end
 
--- def = {provider, mesh = "chemin.w2mesh", label = "texte"}
+-- def = {provider, mesh = "chemin.w2mesh", label = "texte"}   (slot "appearance" : appearance = "nom" a la place de mesh)
 function W.RegisterVariant(slot, name, def)
   local s = W.slots[slot]
   if not s then return nil, "slot inconnu : " .. tostring(slot) end
   local pid, err = Providers.Check(def, "variante " .. tostring(name))
   if not pid then return nil, err end
-  if type(def.mesh) ~= "string" then return nil, "variante sans mesh : " .. tostring(name) end
+  def.mesh = def.mesh or def.appearance
+  if type(def.mesh) ~= "string" then return nil, "variante sans mesh ni apparence : " .. tostring(name) end
   local old = s.variants[name]
   if old and old.provider ~= pid then
     log(string.format("%s : variante '%s' de %s refusee (deja fournie par %s)", slot, name, pid, old.provider))
@@ -106,10 +119,21 @@ local function remember_origin(s, cur)
   if cur and cur ~= "" and not s.ours[cur] then s.orig = cur end
 end
 
+-- Le pack peut faire ceder le slot (ex. une tenue BKS equipee par objet reste prioritaire) : def.yield() -> raison.
+local function yielded(s)
+  if not s.def.yield then return nil end
+  local ok, why = pcall(s.def.yield)
+  if ok and why then return tostring(why) end
+  return nil
+end
+
 -- Rend l'origine si une de NOS variantes est encore montree alors que plus rien n'est voulu.
 local function release(s, slot, why, reason)
-  local part, cur = s.impl.find(s.ours)
-  if not part then return "libre" end
+  local y = yielded(s)
+  if y then return "cede (" .. y .. ")" end
+  if s.impl.avoid_scene and W.in_scene then return "scene" end
+  local part, cur, why_not = s.impl.find(s.ours)
+  if not part then return why_not or "libre" end
   remember_origin(s, cur)
   if not s.ours[cur] then return "libre" end
   local back = s.orig or s.impl.canonical
@@ -121,7 +145,7 @@ local function release(s, slot, why, reason)
 end
 
 -- Met le monde d'accord avec la variante voulue. Etats : "libre", "ok", "pose", "origine", "pas de partie",
--- "variante inconnue", "pause", "erreur".
+-- "autre personnage", "cede (...)", "scene", "variante inconnue", "pause", "erreur".
 function W.Sync(slot, reason)
   local s = W.slots[slot]
   if not s then return "slot inconnu" end
@@ -135,8 +159,11 @@ function W.Sync(slot, reason)
     end
     return "variante inconnue"
   end
-  local part, cur = s.impl.find(s.ours)
-  if not part then return "pas de partie" end
+  local y = yielded(s)
+  if y then return "cede (" .. y .. ")" end
+  if s.impl.avoid_scene and W.in_scene then return "scene" end
+  local part, cur, why_not = s.impl.find(s.ours)
+  if not part then return why_not or "pas de partie" end
   remember_origin(s, cur)
   local target = lower(v.mesh)
   if cur == target then return "ok" end
@@ -198,9 +225,10 @@ function W.Save()
   return Store.save(W.ExtraProfile(out))
 end
 
--- Nouvel acteur (chargement, nouvelle partie) : on oublie l'origine et le garde-fou ; le Watchdog reposera.
+-- Nouvel acteur (chargement, nouvelle partie, changement de personnage) : on oublie l'origine, le garde-fou et les
+-- avertissements ; le Watchdog reposera.
 function W.ResetActor()
-  for _, s in pairs(W.slots) do s.orig, s.paused, s.applies, s.failed = nil, false, {}, {} end
+  for _, s in pairs(W.slots) do s.orig, s.paused, s.applies, s.failed, s.warned = nil, false, {}, {}, {} end
 end
 
 return W
